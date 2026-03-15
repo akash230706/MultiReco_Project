@@ -1,0 +1,130 @@
+{% extends "layout.html" %}
+
+{% block title %}Home | FLIX Multi-Domain{% endblock %}
+
+{% block content %}
+<div class="row" style="margin-top: 40px;">
+    {% if query %}
+        <h2 style="color: white; font-size: 2rem;">Search Results for "<span style="color: #E50914;">{{ query }}</span>"</h2>
+    {% else %}
+        <h2 style="color: white; font-size: 2rem;">Trending Across All Domains</h2>
+    {% endif %}
+</div>
+
+{% for category, items in data.items() %}
+    {% if items %}
+    <div class="row" style="margin-top: 30px;">
+        <h2 style="color: #bbb; border-left: 4px solid #E50914; padding-left: 10px; margin-bottom: 15px;">Trending {{ category }}</h2>
+        
+        <div class="slider">
+            {% for item in items %}
+            <div class="card">
+                <a href="/detail/{{ category }}/{{ item.id }}" style="text-decoration: none; color: inherit;">
+                    {% if item.image %}
+                        <img src="{{ item.image }}" alt="{{ item.title }}" style="width: 100%; aspect-ratio: 2/3; object-fit: cover;">
+                    {% else %}
+                        <div style="width: 100%; aspect-ratio: 2/3; background: #111; display: flex; align-items: center; justify-content: center;">
+                            <span style="color: #666; font-size: 0.8rem;">No Image</span>
+                        </div>
+                    {% endif %}
+                    <p style="font-size: 0.95rem; margin-top: 10px; font-weight: bold; padding: 0 10px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
+                        {{ item.title }}
+                    </p>
+                </a>
+                
+                <form action="/watchlist/add" method="POST" style="margin: 0;">
+                    <input type="hidden" name="title" value="{{ item.title }}">
+                    <input type="hidden" name="category" value="{{ category }}">
+                    <input type="hidden" name="image" value="{{ item.image }}">
+                    <button type="submit" class="btn-add">+ Watchlist</button>
+                </form>
+            </div>
+            {% endfor %}
+        </div>
+    </div>
+    {% endif %}
+{% endfor %}
+
+<div id="chat-container" style="position: fixed; bottom: 20px; right: 20px; width: 320px; z-index: 1000;">
+    <button onclick="toggleChat()" style="background: #E50914; color: white; border: none; padding: 15px 25px; border-radius: 50px; cursor: pointer; font-weight: bold; width: 100%; box-shadow: 0 4px 15px rgba(0,0,0,0.5); font-size: 1rem; display: flex; justify-content: space-between; align-items: center;">
+        <span>💬 AI Assistant</span>
+        <span id="chat-toggle-icon">▲</span>
+    </button>
+    
+    <div id="chat-box" style="display: none; background: #1a1a1a; border: 1px solid #333; border-radius: 10px; margin-top: 10px; overflow: hidden; box-shadow: 0 8px 25px rgba(0,0,0,0.8); display: flex; flex-direction: column;">
+        <div id="chat-history" style="height: 300px; overflow-y: auto; padding: 15px; color: #eee; font-size: 0.95rem; border-bottom: 1px solid #333; scrollbar-width: thin; scrollbar-color: #E50914 #1a1a1a;">
+            <div style="margin-bottom: 15px;">
+                <span style="color: #E50914; font-weight: bold;">FLIX Bot:</span><br>
+                Hi! Ask me things like:<br>
+                <i style="color: #888;">"Recommend a happy movie"</i><br>
+                <i style="color: #888;">"I want to read a fantasy book"</i>
+            </div>
+        </div>
+        <div style="display: flex; padding: 10px; background: #111;">
+            <input type="text" id="user-input" placeholder="Ask for a recommendation..." onkeypress="handleEnter(event)" style="flex: 1; background: #222; border: 1px solid #444; color: white; padding: 10px; border-radius: 4px; outline: none;">
+            <button onclick="sendMessage()" style="background: #E50914; border: none; color: white; margin-left: 8px; padding: 8px 15px; border-radius: 4px; cursor: pointer; font-weight: bold; transition: background 0.2s;">Send</button>
+        </div>
+    </div>
+</div>
+
+<script>
+// Hide the chat box on initial load securely
+document.getElementById('chat-box').style.display = 'none';
+
+function toggleChat() {
+    const box = document.getElementById('chat-box');
+    const icon = document.getElementById('chat-toggle-icon');
+    if (box.style.display === 'none') {
+        box.style.display = 'flex';
+        icon.innerText = '▼';
+        document.getElementById('user-input').focus();
+    } else {
+        box.style.display = 'none';
+        icon.innerText = '▲';
+    }
+}
+
+function handleEnter(e) {
+    if (e.key === 'Enter') {
+        sendMessage();
+    }
+}
+
+async function sendMessage() {
+    const input = document.getElementById('user-input');
+    const history = document.getElementById('chat-history');
+    const message = input.value.trim();
+    if (!message) return;
+
+    // 1. Show User Message
+    history.innerHTML += `<div style="margin-bottom: 15px; text-align: right;"><span style="background: #333; padding: 8px 12px; border-radius: 15px; display: inline-block;">${message}</span></div>`;
+    input.value = '';
+    history.scrollTop = history.scrollHeight;
+
+    // 2. Show "Typing..." Indicator
+    const typingId = 'typing-' + Date.now();
+    history.innerHTML += `<div id="${typingId}" style="margin-bottom: 15px;"><span style="color: #E50914; font-weight: bold;">FLIX Bot:</span> <span style="color: #888; font-style: italic;">Thinking...</span></div>`;
+    history.scrollTop = history.scrollHeight;
+
+    // 3. Connect to Flask Backend
+    try {
+        const response = await fetch('/chat', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ message: message })
+        });
+        const data = await response.json();
+        
+        // 4. Remove Typing Indicator and Show Real Response
+        document.getElementById(typingId).remove();
+        history.innerHTML += `<div style="margin-bottom: 15px; background: rgba(229, 9, 20, 0.1); padding: 10px; border-radius: 8px; border-left: 3px solid #E50914;"><span style="color: #E50914; font-weight: bold;">FLIX Bot:</span><br><br>${data.reply}</div>`;
+    } catch (err) {
+        document.getElementById(typingId).remove();
+        history.innerHTML += `<div style="margin-bottom: 15px;"><span style="color: red; font-weight: bold;">Error:</span> Could not reach the AI engine.</div>`;
+    }
+    
+    // Auto-scroll to bottom
+    history.scrollTop = history.scrollHeight;
+}
+</script>
+{% endblock %}

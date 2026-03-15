@@ -1,0 +1,43 @@
+{% extends "layout.html" %}
+{% block title %}{{ item.title }} | FLIX{% endblock %}
+{% block extra_css %}
+    .hero { height: 60vh; background: linear-gradient(to bottom, transparent, #141414), url('{{ item.image }}'); background-size: cover; background-position: center; }
+    .detail-body { padding: 0 5% 50px 5%; max-width: 1000px; margin-top: -100px; position: relative; z-index: 10; }
+    h1 { font-size: 3.5rem; margin: 0; text-shadow: 2px 2px 4px rgba(0,0,0,0.8); }
+    .desc { font-size: 1.1rem; line-height: 1.6; color: #ddd; margin: 20px 0; background: rgba(0,0,0,0.6); padding: 20px; border-radius: 8px; }
+    iframe { width: 100%; aspect-ratio: 16/9; border-radius: 8px; border: none; margin-top: 15px; box-shadow: 0 4px 15px rgba(0,0,0,0.5);}
+    audio { width: 100%; margin-top: 15px; border-radius: 8px; outline: none; }
+    .reco-container { margin-top: 60px; border-top: 1px solid #333; padding-top: 30px; }
+    .reco-slider { display: flex; overflow-x: auto; gap: 20px; padding: 15px 0 30px 0; scrollbar-width: thin; scrollbar-color: var(--red) #222; }
+    .reco-card { min-width: 200px; max-width: 200px; background: #222; padding: 15px; border-radius: 8px; border-bottom: 3px solid var(--red); transition: transform 0.2s ease; text-decoration: none; display: flex; flex-direction: column; justify-content: center; box-shadow: 0 4px 10px rgba(0,0,0,0.3); }
+    .reco-card:hover { transform: translateY(-8px); background: #2a2a2a; }
+    .reco-domain { font-size: 0.75rem; color: var(--red); text-transform: uppercase; font-weight: bold; margin-bottom: 8px; letter-spacing: 1px; }
+    .reco-title { font-weight: bold; font-size: 1.05rem; color: #fff; line-height: 1.3; }
+{% endblock %}
+{% block content %}
+<div class="hero"></div>
+<div class="detail-body">
+    <a href="/home" style="color: #aaa; text-decoration: none; font-size: 1.1rem; display: inline-block; margin-bottom: 10px;">← Back to Home</a>
+    <h1>{{ item.title }}</h1>
+    <div style="display: flex; gap: 15px; margin-top: 15px; align-items: center;"><span style="background: var(--red); color: white; padding: 5px 12px; border-radius: 4px; font-weight: bold; font-size: 0.9rem;">{{ category }}</span></div>
+    <p class="desc">{{ item.desc|safe }}</p>
+
+    {% if trailer %}<h3 style="margin-top: 40px; color: white;">Official Trailer</h3><iframe src="https://www.youtube.com/embed/{{ trailer }}" allowfullscreen></iframe>{% endif %}
+    {% if audio %}<h3 style="margin-top: 40px; color: white;">Listen to 30-Second Preview</h3><audio controls><source src="{{ audio }}" type="audio/mpeg"></audio>{% endif %}
+
+    {% if recommendations|length > 0 %}
+    <div class="reco-container">
+        <h3 style="color: #fff; margin-bottom: 5px;">Because you liked this, you might enjoy:</h3>
+        {% if source %}<p style="color: #888; font-size: 0.85rem; margin-top: 0; margin-bottom: 20px; font-style: italic;">Engine Status: <span style="color: #aaa; font-weight: bold;">{{ source }}</span></p>{% endif %}
+        <div class="reco-slider">
+            {% for rec in recommendations %}
+            <a href="/home?q={{ rec.title | urlencode }}" class="reco-card">
+                <div class="reco-domain">{{ rec.category }}</div>
+                <div class="reco-title">{{ rec.title }}</div>
+            </a>
+            {% endfor %}
+        </div>
+    </div>
+    {% endif %}
+</div>
+{% endblock %}

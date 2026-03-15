@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{% block title %}FLIX | Multi-Domain Recommender{% endblock %}</title>
+    <style>
+        body { margin: 0; font-family: 'Helvetica Neue', Arial, sans-serif; background-color: #141414; color: white; }
+        
+        /* Navigation Bar */
+        nav { display: flex; justify-content: space-between; align-items: center; padding: 20px 5%; background-color: #000; box-shadow: 0 4px 10px rgba(0,0,0,0.5); }
+        .logo { color: #E50914; font-size: 2.2rem; font-weight: 900; text-decoration: none; letter-spacing: 2px; }
+        
+        /* Search Bar */
+        .search-form { flex-grow: 1; max-width: 500px; margin: 0 20px; display: flex; }
+        .search-input { width: 100%; padding: 10px 15px; border-radius: 4px; border: 1px solid #333; background: #222; color: white; outline: none; font-size: 1rem; transition: border 0.3s; }
+        .search-input:focus { border-color: #E50914; }
+        
+        /* Nav Links */
+        .nav-right { display: flex; align-items: center; gap: 20px; }
+        .nav-right a { color: white; text-decoration: none; font-weight: bold; transition: color 0.2s; font-size: 0.95rem; }
+        .nav-right a:hover { color: #E50914; }
+        
+        /* Auth Buttons */
+        .btn-login { border: 1px solid #E50914; padding: 6px 15px; border-radius: 4px; color: #E50914 !important; }
+        .btn-login:hover { background: rgba(229, 9, 20, 0.1); }
+        .btn-signup { background: #E50914; padding: 7px 15px; border-radius: 4px; border: 1px solid #E50914; }
+        .btn-signup:hover { background: #b20710; color: white !important; }
+        
+        /* General Layout */
+        .row { padding: 0 5%; }
+        .slider { display: flex; overflow-x: auto; gap: 20px; padding: 15px 0 30px 0; scrollbar-color: #E50914 #222; scrollbar-width: thin; }
+        .card { min-width: 200px; max-width: 200px; background: #222; border-radius: 5px; overflow: hidden; transition: transform 0.2s; box-shadow: 0 4px 10px rgba(0,0,0,0.5); }
+        .card:hover { transform: translateY(-5px); }
+        .btn-add { display: block; width: 100%; padding: 12px; background: #E50914; color: white; text-align: center; border: none; cursor: pointer; font-weight: bold; transition: background 0.2s; }
+        .btn-add:hover { background: #b20710; }
+        
+        {% block extra_css %}{% endblock %}
+    </style>
+</head>
+<body>
+    <nav>
+        <a href="/home" class="logo">FLIX</a>
+        
+        <form action="/home" method="GET" class="search-form">
+            <input type="text" name="q" class="search-input" placeholder="Search movies, books, songs..." value="{{ query or '' }}">
+        </form>
+        
+        <div class="nav-right">
+            <a href="/stats">Analytics</a>
+            
+            {% if current_user.is_authenticated %}
+                <span style="color: #aaa; font-size: 0.9rem;">Hi, <b style="color: white;">{{ current_user.username }}</b></span>
+                <a href="/dashboard">My Watchlist</a>
+                <a href="/logout" style="color: #E50914;">Logout</a>
+            {% else %}
+                <a href="/login" class="btn-login">Log In</a>
+                <a href="/signup" class="btn-signup">Sign Up</a>
+            {% endif %}
+        </div>
+    </nav>
+
+    {% with messages = get_flashed_messages(with_categories=true) %}
+      {% if messages %}
+        {% for category, message in messages %}
+          <div style="background: {{ '#E50914' if category == 'danger' else '#28a745' }}; color: white; text-align: center; padding: 12px; font-weight: bold; letter-spacing: 1px;">
+            {{ message }}
+          </div>
+        {% endfor %}
+      {% endif %}
+    {% endwith %}
+
+    <main>
+        {% block content %}{% endblock %}
+    </main>
+</body>
+</html>

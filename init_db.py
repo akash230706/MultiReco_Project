@@ -18,10 +18,21 @@ def init_db():
                   category TEXT, 
                   image TEXT,
                   FOREIGN KEY(user_id) REFERENCES users(id))''')
+
+    # Create Reviews Table (NEW TABLE)
+    c.execute('''CREATE TABLE IF NOT EXISTS reviews 
+                 (id INTEGER PRIMARY KEY AUTOINCREMENT, 
+                  user_id INTEGER,
+                  item_id TEXT, 
+                  item_type TEXT, 
+                  rating INTEGER,
+                  review_text TEXT,
+                  timestamp DATETIME DEFAULT CURRENT_TIMESTAMP,
+                  FOREIGN KEY(user_id) REFERENCES users(id))''')
                   
     conn.commit()
     conn.close()
-    print("Database successfully initialized with User Authentication support!")
+    print("Database successfully initialized with User Authentication and Reviews support!")
 
 if __name__ == "__main__":
     init_db()

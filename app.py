@@ -154,29 +154,94 @@ def index():
 def detail(category, item_id):
     TMDB_API_KEY = '04cf6046df35cd3b39bfeb84ba35789e'
     item, trailer_id, preview_audio = {}, "", ""
+    
+    # 1. YOUR ORIGINAL API FETCHING LOGIC
     try:
         if category == 'Movies':
-            res = requests.get(f"https://api.themoviedb.org/3/movie/{item_id}?api_key={TMDB_API_KEY}", timeout=5).json()
-            item = {'title': res.get('title'), 'desc': res.get('overview'), 'image': f"https://image.tmdb.org/t/p/original{res.get('backdrop_path')}" if res.get('backdrop_path') else ""}
+            # NEW: Added &append_to_response=release_dates to the API URL
+            res = requests.get(f"https://api.themoviedb.org/3/movie/{item_id}?api_key={TMDB_API_KEY}&append_to_response=release_dates", timeout=5).json()
+            
+            # --- NEW: Age Rating Extraction Logic ---
+            age_rating = None
+            is_adult = res.get('adult', False) # TMDB's strict adult/nudity flag
+            
+            if is_adult:
+                age_rating = "18+ (Adult Content)"
+            elif 'release_dates' in res:
+                # Look for Indian (IN) or US certifications
+                certs = []
+                for country_data in res['release_dates'].get('results', []):
+                    if country_data['iso_3166_1'] in ['IN', 'US']: 
+                        for release in country_data['release_dates']:
+                            if release.get('certification'):
+                                certs.append(release['certification'])
+                if certs:
+                    age_rating = certs[0] # Grabs the first valid grade (e.g., 'A', 'U/A', 'R')
+
+            # Update the item dictionary to include the new age_rating
+            item = {
+                'id': item_id, 
+                'title': res.get('title'), 
+                'desc': res.get('overview'), 
+                'image': f"https://image.tmdb.org/t/p/original{res.get('backdrop_path')}" if res.get('backdrop_path') else "",
+                'age_rating': age_rating  # <-- We added this!
+            }
             trailer_id = get_youtube_trailer(item.get('title'))
+            
         elif category == 'Books':
             try:
                 vol = requests.get(f"https://www.googleapis.com/books/v1/volumes/{item_id}", timeout=5).json().get('volumeInfo', {})
-                item = {'title': vol.get('title'), 'desc': f"<b>Author:</b> {', '.join(vol.get('authors', ['Unknown']))}<br><br>{vol.get('description', 'No description.')}", 'image': vol.get('imageLinks', {}).get('thumbnail', '').replace('zoom=1', 'zoom=3')}
+                item = {'id': item_id, 'title': vol.get('title'), 'desc': f"<b>Author:</b> {', '.join(vol.get('authors', ['Unknown']))}<br><br>{vol.get('description', 'No description.')}", 'image': vol.get('imageLinks', {}).get('thumbnail', '').replace('zoom=1', 'zoom=3')}
             except:
                 local_match = df_reco[(df_reco['category'] == 'Books') & (df_reco['id'] == str(item_id))]
                 if not local_match.empty:
                     book_data = local_match.iloc[0]
-                    item = {'title': book_data['title'], 'desc': "Local Dataset", 'image': book_data['image']}
+                    item = {'id': item_id, 'title': book_data['title'], 'desc': "Local Dataset", 'image': book_data['image']}
+                    
         elif category == 'Songs':
             res = requests.get(f"https://itunes.apple.com/lookup?id={item_id}", timeout=5).json()['results'][0]
-            item = {'title': res.get('trackName'), 'desc': f"Artist: {res.get('artistName')}", 'image': res.get('artworkUrl100', '').replace('100x100', '800x800')}
+            item = {'id': item_id, 'title': res.get('trackName'), 'desc': f"Artist: {res.get('artistName')}", 'image': res.get('artworkUrl100', '').replace('100x100', '800x800')}
             preview_audio = res.get('previewUrl')
-    except: pass
+    except Exception as e: 
+        print(f"API Fetch Error: {e}")
 
-    recos = get_recos(item.get('title'))
-    return render_template('detail.html', item=item, category=category, recommendations=recos, trailer=trailer_id, audio=preview_audio)
+    # Fallback to ensure item always has an ID for the review form
+    if 'id' not in item:
+        item['id'] = item_id
 
+    # 2. YOUR ORIGINAL RECOMMENDATION LOGIC
+    recos = []
+    try:
+        if item.get('title'):
+            recos = get_recos(item.get('title'))
+    except Exception as e:
+        print(f"Recommendation Error: {e}")
+
+    # ==========================================
+    # 3. NEW FEATURE: FETCH REVIEWS FROM SQLITE
+    # ==========================================
+    reviews = []
+    try:
+        conn = sqlite3.connect('watchlist.db')
+        c = conn.cursor()
+        c.execute('''SELECT r.id, r.user_id, r.rating, r.review_text, r.timestamp, u.username 
+                     FROM reviews r 
+                     JOIN users u ON r.user_id = u.id 
+                     WHERE r.item_id = ? AND r.item_type = ? 
+                     ORDER BY r.timestamp DESC''', (str(item_id), category))
+        reviews = c.fetchall()
+        conn.close()
+    except Exception as e:
+        print(f"Database error fetching reviews: {e}")
+
+    # 4. SEND ALL DATA TO TEMPLATE
+    return render_template('detail.html', 
+                           item=item, 
+                           category=category, 
+                           recommendations=recos, 
+                           trailer=trailer_id, 
+                           audio=preview_audio,
+                           reviews=reviews) # Now includes the community reviews!
 # --- PROTECTED USER FEATURES ---
 @app.route('/watchlist/add', methods=['POST'])
 @login_required # Forces user to log in before adding
@@ -280,6 +345,72 @@ def chat():
     for r in bot_results:
         reply += f"• <a href='/detail/{r['category']}/{r['id']}' style='color: #E50914; text-decoration: none; font-weight: bold;'>{r['title']}</a> <span style='color: #888; font-size: 0.8rem;'>({r['category']})</span><br>"
     return jsonify({"reply": reply})
+
+@app.route('/submit_review/<category>/<item_id>', methods=['POST'])
+@login_required
+def submit_review(category, item_id):
+    rating = request.form.get('rating')
+    review_text = request.form.get('review_text')
+
+    if not rating:
+        flash('Please select a star rating!', 'danger')
+        return redirect(request.referrer)
+
+    # --- THE FIX: Safely grab the user ID as an integer ---
+    try:
+        user_id = int(current_user.get_id())
+    except TypeError:
+        flash('Session error. Please log out and log back in.', 'danger')
+        return redirect(url_for('login'))
+
+    conn = sqlite3.connect('watchlist.db')
+    c = conn.cursor()
+
+    # Check if this user already reviewed this item
+    c.execute("SELECT id FROM reviews WHERE user_id = ? AND item_id = ? AND item_type = ?", 
+              (user_id, item_id, category))
+    existing = c.fetchone()
+
+    if existing:
+        # Update existing review
+        c.execute("UPDATE reviews SET rating = ?, review_text = ?, timestamp = CURRENT_TIMESTAMP WHERE id = ?",
+                  (int(rating), review_text, existing[0]))
+        flash('Your review has been updated!', 'success')
+    else:
+        # Create new review
+        c.execute("INSERT INTO reviews (user_id, item_id, item_type, rating, review_text) VALUES (?, ?, ?, ?, ?)",
+                  (user_id, item_id, category, int(rating), review_text))
+        flash('Thank you for your review!', 'success')
+
+    conn.commit()
+    conn.close()
+    
+    return redirect(request.referrer)
+
+@app.route('/delete_review/<int:review_id>', methods=['POST'])
+@login_required
+def delete_review(review_id):
+    try:
+        user_id = int(current_user.get_id())
+    except TypeError:
+        flash('Session error. Please log in again.', 'danger')
+        return redirect(url_for('login'))
+
+    conn = sqlite3.connect('watchlist.db')
+    c = conn.cursor()
+
+    # SECURITY CHECK: It only deletes if both the review_id AND the user_id match.
+    # This prevents users from deleting other people's reviews!
+    c.execute("DELETE FROM reviews WHERE id = ? AND user_id = ?", (review_id, user_id))
+    conn.commit()
+    
+    if c.rowcount > 0:
+        flash('Your review has been successfully deleted.', 'success')
+    else:
+        flash('Unauthorized to delete this review.', 'danger')
+        
+    conn.close()
+    return redirect(request.referrer)
 
 if __name__ == "__main__":
     app.run(debug=True)

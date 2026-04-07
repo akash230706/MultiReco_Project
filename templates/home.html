@@ -1,130 +1,82 @@
 {% extends "layout.html" %}
-
-{% block title %}Home | FLIX Multi-Domain{% endblock %}
+{% block title %}Home | FLIX{% endblock %}
 
 {% block content %}
-<div class="row" style="margin-top: 40px;">
+<div style="padding: 20px 5%;">
+    
     {% if query %}
-        <h2 style="color: white; font-size: 2rem;">Search Results for "<span style="color: #E50914;">{{ query }}</span>"</h2>
+        <h2 style="color: white; border-left: 5px solid #E50914; padding-left: 15px;">Search Results for "{{ query }}"</h2>
     {% else %}
-        <h2 style="color: white; font-size: 2rem;">Trending Across All Domains</h2>
+        <h2 style="color: white; border-left: 5px solid #E50914; padding-left: 15px;">Trending Today</h2>
     {% endif %}
-</div>
 
-{% for category, items in data.items() %}
-    {% if items %}
-    <div class="row" style="margin-top: 30px;">
-        <h2 style="color: #bbb; border-left: 4px solid #E50914; padding-left: 10px; margin-bottom: 15px;">Trending {{ category }}</h2>
-        
-        <div class="slider">
-            {% for item in items %}
-            <div class="card">
-                <a href="/detail/{{ category }}/{{ item.id }}" style="text-decoration: none; color: inherit;">
-                    {% if item.image %}
-                        <img src="{{ item.image }}" alt="{{ item.title }}" style="width: 100%; aspect-ratio: 2/3; object-fit: cover;">
-                    {% else %}
-                        <div style="width: 100%; aspect-ratio: 2/3; background: #111; display: flex; align-items: center; justify-content: center;">
-                            <span style="color: #666; font-size: 0.8rem;">No Image</span>
-                        </div>
-                    {% endif %}
-                    <p style="font-size: 0.95rem; margin-top: 10px; font-weight: bold; padding: 0 10px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
-                        {{ item.title }}
-                    </p>
-                </a>
+    {% for category, items in data.items() %}
+        {% if items %}
+            <div style="margin-top: 40px;">
+                <h3 style="color: #fff; margin-bottom: 15px; font-size: 1.5rem; letter-spacing: 1px;">
+                    {% if query %}Matching {% endif %}{{ category }}
+                </h3>
                 
-                <form action="/watchlist/add" method="POST" style="margin: 0;">
-                    <input type="hidden" name="title" value="{{ item.title }}">
-                    <input type="hidden" name="category" value="{{ category }}">
-                    <input type="hidden" name="image" value="{{ item.image }}">
-                    <button type="submit" class="btn-add">+ Watchlist</button>
-                </form>
-            </div>
-            {% endfor %}
-        </div>
-    </div>
-    {% endif %}
-{% endfor %}
+                <div class="slider" style="display: flex; overflow-x: auto; gap: 20px; padding-bottom: 20px; scrollbar-width: thin; scrollbar-color: #E50914 #222;">
+                    
+                    {% for item in items %}
+                        <div class="card" style="min-width: 200px; max-width: 200px; background: #1a1a1a; border-radius: 8px; overflow: hidden; position: relative; transition: transform 0.3s ease;">
+                            
+                            <a href="/detail/{{ category }}/{{ item.id }}" style="text-decoration: none;">
+                                {% if item.image %}
+                                    <img src="{{ item.image }}" alt="{{ item.title }}" style="width: 100%; height: 300px; object-fit: cover;">
+                                {% else %}
+                                    <div style="width: 100%; height: 300px; background: #222; display: flex; align-items: center; justify-content: center;">
+                                        <span style="color: #666;">No Image</span>
+                                    </div>
+                                {% endif %}
+                                <div style="padding: 15px 10px; height: 50px;">
+                                    <p style="color: white; font-weight: bold; margin: 0; font-size: 1rem; text-overflow: ellipsis; overflow: hidden; white-space: nowrap;" title="{{ item.title }}">{{ item.title }}</p>
+                                </div>
+                            </a>
 
-<div id="chat-container" style="position: fixed; bottom: 20px; right: 20px; width: 320px; z-index: 1000;">
-    <button onclick="toggleChat()" style="background: #E50914; color: white; border: none; padding: 15px 25px; border-radius: 50px; cursor: pointer; font-weight: bold; width: 100%; box-shadow: 0 4px 15px rgba(0,0,0,0.5); font-size: 1rem; display: flex; justify-content: space-between; align-items: center;">
-        <span>💬 AI Assistant</span>
-        <span id="chat-toggle-icon">▲</span>
-    </button>
-    
-    <div id="chat-box" style="display: none; background: #1a1a1a; border: 1px solid #333; border-radius: 10px; margin-top: 10px; overflow: hidden; box-shadow: 0 8px 25px rgba(0,0,0,0.8); display: flex; flex-direction: column;">
-        <div id="chat-history" style="height: 300px; overflow-y: auto; padding: 15px; color: #eee; font-size: 0.95rem; border-bottom: 1px solid #333; scrollbar-width: thin; scrollbar-color: #E50914 #1a1a1a;">
-            <div style="margin-bottom: 15px;">
-                <span style="color: #E50914; font-weight: bold;">FLIX Bot:</span><br>
-                Hi! Ask me things like:<br>
-                <i style="color: #888;">"Recommend a happy movie"</i><br>
-                <i style="color: #888;">"I want to read a fantasy book"</i>
+                            {% if current_user.is_authenticated %}
+                                <form action="/watchlist/add" method="POST" style="margin: 0;">
+                                    <input type="hidden" name="item_id" value="{{ item.id }}">
+                                    <input type="hidden" name="title" value="{{ item.title }}">
+                                    <input type="hidden" name="category" value="{{ category }}">
+                                    <input type="hidden" name="image" value="{{ item.image }}">
+                                    
+                                    <button type="submit" style="width: 100%; padding: 12px; background: #E50914; color: white; border: none; font-weight: bold; cursor: pointer; transition: background 0.2s;">
+                                        + Watchlist
+                                    </button>
+                                </form>
+                            {% endif %}
+                        </div>
+                    {% endfor %}
+
+                </div>
             </div>
+        {% endif %}
+    {% endfor %}
+
+    {% if query and not data['Movies'] and not data['Books'] and not data['Songs'] %}
+        <div style="text-align: center; margin-top: 100px;">
+            <h3 style="color: #666;">No results found for "{{ query }}".</h3>
+            <p style="color: #444;">Try searching for a different title, author, or artist.</p>
         </div>
-        <div style="display: flex; padding: 10px; background: #111;">
-            <input type="text" id="user-input" placeholder="Ask for a recommendation..." onkeypress="handleEnter(event)" style="flex: 1; background: #222; border: 1px solid #444; color: white; padding: 10px; border-radius: 4px; outline: none;">
-            <button onclick="sendMessage()" style="background: #E50914; border: none; color: white; margin-left: 8px; padding: 8px 15px; border-radius: 4px; cursor: pointer; font-weight: bold; transition: background 0.2s;">Send</button>
-        </div>
-    </div>
+    {% endif %}
+
 </div>
 
-<script>
-// Hide the chat box on initial load securely
-document.getElementById('chat-box').style.display = 'none';
-
-function toggleChat() {
-    const box = document.getElementById('chat-box');
-    const icon = document.getElementById('chat-toggle-icon');
-    if (box.style.display === 'none') {
-        box.style.display = 'flex';
-        icon.innerText = '▼';
-        document.getElementById('user-input').focus();
-    } else {
-        box.style.display = 'none';
-        icon.innerText = '▲';
-    }
-}
-
-function handleEnter(e) {
-    if (e.key === 'Enter') {
-        sendMessage();
-    }
-}
-
-async function sendMessage() {
-    const input = document.getElementById('user-input');
-    const history = document.getElementById('chat-history');
-    const message = input.value.trim();
-    if (!message) return;
-
-    // 1. Show User Message
-    history.innerHTML += `<div style="margin-bottom: 15px; text-align: right;"><span style="background: #333; padding: 8px 12px; border-radius: 15px; display: inline-block;">${message}</span></div>`;
-    input.value = '';
-    history.scrollTop = history.scrollHeight;
-
-    // 2. Show "Typing..." Indicator
-    const typingId = 'typing-' + Date.now();
-    history.innerHTML += `<div id="${typingId}" style="margin-bottom: 15px;"><span style="color: #E50914; font-weight: bold;">FLIX Bot:</span> <span style="color: #888; font-style: italic;">Thinking...</span></div>`;
-    history.scrollTop = history.scrollHeight;
-
-    // 3. Connect to Flask Backend
-    try {
-        const response = await fetch('/chat', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ message: message })
-        });
-        const data = await response.json();
-        
-        // 4. Remove Typing Indicator and Show Real Response
-        document.getElementById(typingId).remove();
-        history.innerHTML += `<div style="margin-bottom: 15px; background: rgba(229, 9, 20, 0.1); padding: 10px; border-radius: 8px; border-left: 3px solid #E50914;"><span style="color: #E50914; font-weight: bold;">FLIX Bot:</span><br><br>${data.reply}</div>`;
-    } catch (err) {
-        document.getElementById(typingId).remove();
-        history.innerHTML += `<div style="margin-bottom: 15px;"><span style="color: red; font-weight: bold;">Error:</span> Could not reach the AI engine.</div>`;
+<style>
+    /* Card Hover Animation */
+    .card:hover { 
+        transform: translateY(-10px); 
+        box-shadow: 0 10px 20px rgba(0,0,0,0.6); 
     }
     
-    // Auto-scroll to bottom
-    history.scrollTop = history.scrollHeight;
-}
-</script>
+    /* Custom Scrollbar for Webkit Browsers (Chrome/Safari) */
+    .slider::-webkit-scrollbar { height: 8px; }
+    .slider::-webkit-scrollbar-track { background: #222; border-radius: 4px; }
+    .slider::-webkit-scrollbar-thumb { background: #E50914; border-radius: 4px; }
+    
+    /* Button Hover */
+    button[type="submit"]:hover { background: #b20710 !important; }
+</style>
 {% endblock %}

@@ -3,23 +3,31 @@
 
 {% block content %}
 <div class="row" style="margin-top: 40px;">
-    <h1 style="color: white; border-left: 5px solid #E50914; padding-left: 15px;">My Personal Watchlist</h1>
+    <h1 style="color: white; border-left: 5px solid #E50914; padding-left: 15px; margin-bottom: 30px;">My Personal Watchlist</h1>
 
     {% if items %}
-        <div class="slider" style="display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 20px;">
+        <div class="slider" style="display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 25px;">
             {% for item in items %}
-            <div class="card" style="width: 100%;">
+            <div class="card" style="width: 100%; background: #1a1a1a; border-radius: 8px; overflow: hidden;">
                 {% if item[4] %}
-                    <img src="{{ item[4] }}" alt="{{ item[2] }}" style="width: 100%; aspect-ratio: 2/3; object-fit: cover; border-radius: 4px;">
+                    <img src="{{ item[4] }}" alt="{{ item[2] }}" style="width: 100%; aspect-ratio: 2/3; object-fit: cover;">
                 {% else %}
-                    <div style="width: 100%; aspect-ratio: 2/3; background: #222; display: flex; align-items: center; justify-content: center; border-radius: 4px;">
+                    <div style="width: 100%; aspect-ratio: 2/3; background: #222; display: flex; align-items: center; justify-content: center;">
                         <span style="color: #666;">No Image</span>
                     </div>
                 {% endif %}
                 
-                <div style="padding: 10px;">
-                    <span style="color: #E50914; font-size: 0.7rem; font-weight: bold; text-transform: uppercase;">{{ item[3] }}</span>
-                    <p style="color: white; font-weight: bold; margin-top: 5px;">{{ item[2] }}</p>
+                <div style="padding: 15px;">
+                    <span style="color: #E50914; font-size: 0.75rem; font-weight: bold; text-transform: uppercase;">{{ item[3] }}</span>
+                    <p style="color: white; font-weight: bold; margin-top: 5px; margin-bottom: 15px;">{{ item[2] }}</p>
+                    
+                    <div style="display: flex; justify-content: space-between; align-items: center; border-top: 1px solid #333; padding-top: 10px;">
+                        <a href="/detail/{{ item[3] }}/{{ item[1] }}" style="color: #aaa; text-decoration: none; font-size: 0.85rem;">View Info</a>
+                        
+                        <form action="/remove_from_watchlist/{{ item[0] }}" method="POST" style="margin: 0;">
+                            <button type="submit" style="background: none; border: none; color: #ff4444; cursor: pointer; font-size: 0.85rem; text-decoration: underline; padding: 0;">Remove</button>
+                        </form>
+                    </div>
                 </div>
             </div>
             {% endfor %}
@@ -27,7 +35,7 @@
     {% else %}
         <div style="text-align: center; margin-top: 100px;">
             <h3 style="color: #555;">Your watchlist is currently empty.</h3>
-            <a href="/home" style="color: #E50914; text-decoration: none;">Browse items to add them!</a>
+            <a href="/home" style="color: #E50914; text-decoration: none; font-weight: bold;">Explore Trending Content →</a>
         </div>
     {% endif %}
 </div>

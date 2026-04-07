@@ -9,9 +9,9 @@
     audio { width: 100%; margin-top: 15px; border-radius: 8px; outline: none; }
     .reco-container { margin-top: 60px; border-top: 1px solid #333; padding-top: 30px; }
     .reco-slider { display: flex; overflow-x: auto; gap: 20px; padding: 15px 0 30px 0; scrollbar-width: thin; scrollbar-color: var(--red) #222; }
-    .reco-card { min-width: 200px; max-width: 200px; background: #222; padding: 15px; border-radius: 8px; border-bottom: 3px solid var(--red); transition: transform 0.2s ease; text-decoration: none; display: flex; flex-direction: column; justify-content: center; box-shadow: 0 4px 10px rgba(0,0,0,0.3); }
+    .reco-card { min-width: 200px; max-width: 200px; background: #222; padding: 15px; border-radius: 8px; border-bottom: 3px solid #E50914; transition: transform 0.2s ease; text-decoration: none; display: flex; flex-direction: column; justify-content: center; box-shadow: 0 4px 10px rgba(0,0,0,0.3); }
     .reco-card:hover { transform: translateY(-8px); background: #2a2a2a; }
-    .reco-domain { font-size: 0.75rem; color: var(--red); text-transform: uppercase; font-weight: bold; margin-bottom: 8px; letter-spacing: 1px; }
+    .reco-domain { font-size: 0.75rem; color: #E50914; text-transform: uppercase; font-weight: bold; margin-bottom: 8px; letter-spacing: 1px; }
     .reco-title { font-weight: bold; font-size: 1.05rem; color: #fff; line-height: 1.3; }
 
     /* Review System CSS */
@@ -23,10 +23,10 @@
     .star-rating label:hover ~ label,
     .star-rating input[type=radio]:checked ~ label { color: #f2b600; }
     .review-box { width: 100%; padding: 15px; background: #222; border: 1px solid #333; border-radius: 8px; color: white; margin-top: 10px; resize: vertical; outline: none;}
-    .review-box:focus { border-color: var(--red); }
-    .btn-review { background: var(--red); color: white; border: none; padding: 10px 20px; font-weight: bold; border-radius: 4px; cursor: pointer; margin-top: 10px; }
+    .review-box:focus { border-color: #E50914; }
+    .btn-review { background: #E50914; color: white; border: none; padding: 12px 20px; font-weight: bold; border-radius: 4px; cursor: pointer; margin-top: 10px; transition: background 0.2s; }
     .btn-review:hover { background: #b20710; }
-    .community-card { background: #222; padding: 20px; border-radius: 8px; margin-bottom: 15px; border-left: 4px solid var(--red); }
+    .community-card { background: #222; padding: 20px; border-radius: 8px; margin-bottom: 15px; border-left: 4px solid #E50914; }
 {% endblock %}
 
 {% block content %}
@@ -34,21 +34,28 @@
 <div class="detail-body">
     <a href="/home" style="color: #aaa; text-decoration: none; font-size: 1.1rem; display: inline-block; margin-bottom: 10px;">← Back to Home</a>
     <h1>{{ item.title }}</h1>
+    
     <div style="display: flex; gap: 15px; margin-top: 15px; align-items: center;">
-        <span style="background: var(--red); color: white; padding: 5px 12px; border-radius: 4px; font-weight: bold; font-size: 0.9rem;">{{ category }}</span>
+        <span style="background: #E50914; color: white; padding: 5px 12px; border-radius: 4px; font-weight: bold; font-size: 0.9rem;">{{ category }}</span>
         
         {% if item.age_rating %}
-            <span style="border: 1px solid #aaa; color: #ddd; padding: 4px 10px; border-radius: 4px; font-weight: bold; font-size: 0.85rem; letter-spacing: 1px;">
-                {{ item.age_rating }}
-            </span>
-            
-            {% if item.age_rating == '18+ (Adult Content)' or item.age_rating in ['A', 'R', 'NC-17'] %}
-                <span style="color: #E50914; font-size: 0.85rem; font-weight: bold; display: flex; align-items: center; gap: 5px;">
-                    ⚠️ Explicit Content
-                </span>
+            <span style="border: 1px solid #aaa; color: #ddd; padding: 4px 10px; border-radius: 4px; font-weight: bold; font-size: 0.85rem;">{{ item.age_rating }}</span>
+            {% if item.age_rating in ['A', 'R', '18+ (Adult Content)'] %}
+                <span style="color: #E50914; font-size: 0.85rem; font-weight: bold;">⚠️ Explicit Content</span>
             {% endif %}
         {% endif %}
     </div>
+
+    {% if current_user.is_authenticated %}
+    <form action="/watchlist/add" method="POST" style="margin-top: 20px;">
+        <input type="hidden" name="item_id" value="{{ item.id }}">
+        <input type="hidden" name="title" value="{{ item.title }}">
+        <input type="hidden" name="category" value="{{ category }}">
+        <input type="hidden" name="image" value="{{ item.image }}">
+        <button type="submit" class="btn-review" style="width: 100%; border: 1px solid #E50914; background: transparent;">+ Add to My Watchlist</button>
+    </form>
+    {% endif %}
+
     <p class="desc">{{ item.desc|safe }}</p>
 
     {% if trailer %}<h3 style="margin-top: 40px; color: white;">Official Trailer</h3><iframe src="https://www.youtube.com/embed/{{ trailer }}" allowfullscreen></iframe>{% endif %}
@@ -69,7 +76,7 @@
                 <button type="submit" class="btn-review">Submit Review</button>
             </form>
         {% else %}
-            <p style="color: #aaa;">You must <a href="/login" style="color: var(--red);">log in</a> to leave a rating and review.</p>
+            <p style="color: #aaa;">You must <a href="/login" style="color: #E50914;">log in</a> to leave a rating and review.</p>
         {% endif %}
     </div>
 

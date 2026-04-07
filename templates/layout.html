@@ -11,10 +11,40 @@
         nav { display: flex; justify-content: space-between; align-items: center; padding: 20px 5%; background-color: #000; box-shadow: 0 4px 10px rgba(0,0,0,0.5); }
         .logo { color: #E50914; font-size: 2.2rem; font-weight: 900; text-decoration: none; letter-spacing: 2px; }
         
-        /* Search Bar */
-        .search-form { flex-grow: 1; max-width: 500px; margin: 0 20px; display: flex; }
+        /* Search Bar & Autocomplete Container */
+        .search-form { flex-grow: 1; max-width: 500px; margin: 0 20px; display: flex; position: relative; }
         .search-input { width: 100%; padding: 10px 15px; border-radius: 4px; border: 1px solid #333; background: #222; color: white; outline: none; font-size: 1rem; transition: border 0.3s; }
         .search-input:focus { border-color: #E50914; }
+
+        /* NEW: Autocomplete Dropdown Styling */
+        .autocomplete-dropdown {
+            position: absolute;
+            top: 100%;
+            left: 0;
+            right: 0;
+            background: #1a1a1a;
+            border: 1px solid #333;
+            border-radius: 0 0 4px 4px;
+            z-index: 1000;
+            display: none;
+            box-shadow: 0 8px 16px rgba(0,0,0,0.5);
+            max-height: 300px;
+            overflow-y: auto;
+        }
+
+        .autocomplete-item {
+            display: flex;
+            justify-content: space-between;
+            padding: 12px 15px;
+            text-decoration: none;
+            color: white;
+            border-bottom: 1px solid #222;
+            transition: background 0.2s;
+        }
+
+        .autocomplete-item:hover { background: #333; }
+        .item-title { font-size: 0.95rem; font-weight: 500; }
+        .item-cat { font-size: 0.75rem; color: #E50914; text-transform: uppercase; font-weight: bold; }
         
         /* Nav Links */
         .nav-right { display: flex; align-items: center; gap: 20px; }
@@ -43,7 +73,9 @@
         <a href="/home" class="logo">FLIX</a>
         
         <form action="/home" method="GET" class="search-form">
-            <input type="text" name="q" class="search-input" placeholder="Search movies, books, songs..." value="{{ query or '' }}">
+            <input type="text" id="search-input" name="q" class="search-input" 
+                   placeholder="Search movies, books, songs..." autocomplete="off" value="{{ query or '' }}">
+            <div id="autocomplete-results" class="autocomplete-dropdown"></div>
         </form>
         
         <div class="nav-right">
@@ -73,5 +105,47 @@
     <main>
         {% block content %}{% endblock %}
     </main>
+
+    <script>
+        const searchInput = document.getElementById('search-input');
+        const resultsBox = document.getElementById('autocomplete-results');
+
+        searchInput.addEventListener('input', async (e) => {
+            const val = e.target.value;
+
+            // Only trigger search if 2 or more characters are typed
+            if (val.length < 2) {
+                resultsBox.style.display = 'none';
+                return;
+            }
+
+            try {
+                // Fetches matches from your new /autocomplete route in app.py
+                const response = await fetch(`/autocomplete?q=${encodeURIComponent(val)}`);
+                const data = await response.json();
+
+                if (data.length > 0) {
+                    resultsBox.innerHTML = data.map(item => `
+                        <a href="/detail/${item.category}/${item.id}" class="autocomplete-item">
+                            <span class="item-title">${item.title}</span>
+                            <span class="item-cat">${item.category}</span>
+                        </a>
+                    `).join('');
+                    resultsBox.style.display = 'block';
+                } else {
+                    resultsBox.style.display = 'none';
+                }
+            } catch (err) {
+                console.error("Autocomplete fetch error:", err);
+            }
+        });
+
+        // Hide results when clicking anywhere else on the screen
+        document.addEventListener('click', (e) => {
+            if (!searchInput.contains(e.target)) {
+                resultsBox.style.display = 'none';
+            }
+        });
+    </script>
 </body>
 </html>

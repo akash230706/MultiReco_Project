@@ -7,6 +7,7 @@ import pandas as pd
 import sqlite3
 import plotly.express as px
 import plotly.io as pio
+import re
 
 app = Flask(__name__)
 app.secret_key = 'your_super_secret_key_here' # Required for secure login sessions
@@ -113,7 +114,7 @@ def logout():
     logout_user()
     return redirect(url_for('index'))
 
-# --- CORE ROUTES (Same as before, simplified for brevity here, keep your full ones) ---
+# --- CORE ROUTES ---
 @app.route('/')
 @app.route('/home')
 def index():
@@ -155,20 +156,16 @@ def detail(category, item_id):
     TMDB_API_KEY = '04cf6046df35cd3b39bfeb84ba35789e'
     item, trailer_id, preview_audio = {}, "", ""
     
-    # 1. YOUR ORIGINAL API FETCHING LOGIC
     try:
         if category == 'Movies':
-            # NEW: Added &append_to_response=release_dates to the API URL
             res = requests.get(f"https://api.themoviedb.org/3/movie/{item_id}?api_key={TMDB_API_KEY}&append_to_response=release_dates", timeout=5).json()
             
-            # --- NEW: Age Rating Extraction Logic ---
             age_rating = None
-            is_adult = res.get('adult', False) # TMDB's strict adult/nudity flag
+            is_adult = res.get('adult', False)
             
             if is_adult:
                 age_rating = "18+ (Adult Content)"
             elif 'release_dates' in res:
-                # Look for Indian (IN) or US certifications
                 certs = []
                 for country_data in res['release_dates'].get('results', []):
                     if country_data['iso_3166_1'] in ['IN', 'US']: 
@@ -176,27 +173,46 @@ def detail(category, item_id):
                             if release.get('certification'):
                                 certs.append(release['certification'])
                 if certs:
-                    age_rating = certs[0] # Grabs the first valid grade (e.g., 'A', 'U/A', 'R')
+                    age_rating = certs[0]
 
-            # Update the item dictionary to include the new age_rating
             item = {
                 'id': item_id, 
                 'title': res.get('title'), 
                 'desc': res.get('overview'), 
                 'image': f"https://image.tmdb.org/t/p/original{res.get('backdrop_path')}" if res.get('backdrop_path') else "",
-                'age_rating': age_rating  # <-- We added this!
+                'age_rating': age_rating 
             }
             trailer_id = get_youtube_trailer(item.get('title'))
             
         elif category == 'Books':
             try:
-                vol = requests.get(f"https://www.googleapis.com/books/v1/volumes/{item_id}", timeout=5).json().get('volumeInfo', {})
-                item = {'id': item_id, 'title': vol.get('title'), 'desc': f"<b>Author:</b> {', '.join(vol.get('authors', ['Unknown']))}<br><br>{vol.get('description', 'No description.')}", 'image': vol.get('imageLinks', {}).get('thumbnail', '').replace('zoom=1', 'zoom=3')}
-            except:
+                # 1. Fetch from Google Books API
+                api_res = requests.get(f"https://www.googleapis.com/books/v1/volumes/{item_id}", timeout=5)
+                
+                # 2. CRITICAL FIX: Force an error if Google returns a 404 (Not Found)
+                api_res.raise_for_status() 
+                
+                vol = api_res.json().get('volumeInfo', {})
+                if not vol.get('title'): 
+                    raise ValueError("Empty volume data") # Force fallback if title is missing
+                
+                item = {
+                    'id': item_id, 
+                    'title': vol.get('title'), 
+                    'desc': f"<b>Author:</b> {', '.join(vol.get('authors', ['Unknown']))}<br><br>{vol.get('description', 'No description.')}", 
+                    'image': vol.get('imageLinks', {}).get('thumbnail', '').replace('zoom=1', 'zoom=3')
+                }
+            except Exception as e:
+                # 3. Fallback: Since the API failed, look it up in your local df_reco dataset!
                 local_match = df_reco[(df_reco['category'] == 'Books') & (df_reco['id'] == str(item_id))]
                 if not local_match.empty:
                     book_data = local_match.iloc[0]
-                    item = {'id': item_id, 'title': book_data['title'], 'desc': "Local Dataset", 'image': book_data['image']}
+                    item = {
+                        'id': item_id, 
+                        'title': book_data['title'], 
+                        'desc': "<i>(Loaded from local dataset)</i><br><br><b>Tags:</b> " + book_data.get('tags', 'No description available.'), 
+                        'image': book_data['image']
+                    }
                     
         elif category == 'Songs':
             res = requests.get(f"https://itunes.apple.com/lookup?id={item_id}", timeout=5).json()['results'][0]
@@ -205,11 +221,9 @@ def detail(category, item_id):
     except Exception as e: 
         print(f"API Fetch Error: {e}")
 
-    # Fallback to ensure item always has an ID for the review form
     if 'id' not in item:
         item['id'] = item_id
 
-    # 2. YOUR ORIGINAL RECOMMENDATION LOGIC
     recos = []
     try:
         if item.get('title'):
@@ -217,9 +231,6 @@ def detail(category, item_id):
     except Exception as e:
         print(f"Recommendation Error: {e}")
 
-    # ==========================================
-    # 3. NEW FEATURE: FETCH REVIEWS FROM SQLITE
-    # ==========================================
     reviews = []
     try:
         conn = sqlite3.connect('watchlist.db')
@@ -234,37 +245,40 @@ def detail(category, item_id):
     except Exception as e:
         print(f"Database error fetching reviews: {e}")
 
-    # 4. SEND ALL DATA TO TEMPLATE
     return render_template('detail.html', 
                            item=item, 
                            category=category, 
                            recommendations=recos, 
                            trailer=trailer_id, 
                            audio=preview_audio,
-                           reviews=reviews) # Now includes the community reviews!
+                           reviews=reviews) 
+
 # --- PROTECTED USER FEATURES ---
 @app.route('/watchlist/add', methods=['POST'])
-@login_required # Forces user to log in before adding
+@login_required 
 def add_watchlist():
+    # FIXED: Added item_id extraction and database alignment
+    item_id = request.form.get('item_id') 
     title = request.form.get('title')
     category = request.form.get('category')
     image = request.form.get('image')
     
     conn = sqlite3.connect('watchlist.db')
     c = conn.cursor()
-    # Now we save the item specifically for the current logged-in user!
-    c.execute("INSERT INTO watchlist (user_id, title, category, image) VALUES (?, ?, ?, ?)", (current_user.id, title, category, image))
+    # Correct columns matching init_db.py schema
+    c.execute("INSERT INTO watchlist (user_id, item_id, item_name, item_type, item_image) VALUES (?, ?, ?, ?, ?)", 
+              (current_user.id, str(item_id), title, category, image))
     conn.commit()
     conn.close()
+    flash(f'"{title}" added to your watchlist!', 'success')
     return redirect('/dashboard')
 
 @app.route('/dashboard')
-@login_required # Protects the dashboard
+@login_required
 def dashboard():
     conn = sqlite3.connect('watchlist.db')
     c = conn.cursor()
-    # Only fetch items belonging to the current user
-    c.execute("SELECT * FROM watchlist WHERE user_id = ?", (current_user.id,))
+    c.execute("SELECT id, item_id, item_name, item_type, item_image FROM watchlist WHERE user_id = ?", (current_user.id,))
     items = c.fetchall()
     conn.close()
     return render_template('dashboard.html', items=items)
@@ -272,7 +286,7 @@ def dashboard():
 @app.route('/stats')
 @login_required
 def stats():
-    # --- 1. Top-Level Metrics (KPIs) ---
+    # --- GLOBAL METRICS ---
     total_items = len(df_reco)
     cat_counts = df_reco['category'].value_counts().to_dict()
     metrics = {
@@ -282,35 +296,60 @@ def stats():
         'songs': cat_counts.get('Songs', 0)
     }
 
-    # --- 2. Chart 1: Global Dataset Distribution (Pie) ---
+    # Graph 1: Distribution
     fig1 = px.pie(df_reco, names='category', title='Global Dataset Distribution', hole=0.4, color_discrete_sequence=['#E50914', '#555555', '#222222'])
     fig1.update_layout(paper_bgcolor='rgba(0,0,0,0)', plot_bgcolor='rgba(0,0,0,0)', font=dict(color='white'))
     graph1 = pio.to_html(fig1, full_html=False)
     
-    # --- 3. Chart 2: Top 15 Keywords (Bar) ---
-    all_tags = " ".join(df_reco['tags'].tolist()).split()
-    # Filter out boring words that might have slipped through
-    stop_words = set(['the', 'and', 'a', 'to', 'of', 'in', 'is', 'that', 'for', 'it', 'with', 'as'])
-    clean_tags = [word for word in all_tags if word not in stop_words and len(word) > 3]
+    # Graph 2: NEW AND IMPROVED - Most Popular Genres
+    # Instead of random words, we specifically count recognizable genres
+    genres_to_track = ['action', 'comedy', 'drama', 'horror', 'romance', 'thriller', 
+                       'sci-fi', 'fantasy', 'adventure', 'documentary', 'mystery', 'animation']
     
-    tag_counts = pd.Series(clean_tags).value_counts().head(15)
-    fig2 = px.bar(x=tag_counts.index, y=tag_counts.values, title='Top 15 Global Trending Keywords', labels={'x':'Keyword', 'y':'Frequency'}, color=tag_counts.values, color_continuous_scale='Reds')
+    genre_counts = {genre: 0 for genre in genres_to_track}
+    
+    # Scan the tags column for these specific genres
+    for tags in df_reco['tags'].dropna():
+        tags_lower = str(tags).lower()
+        for genre in genres_to_track:
+            if genre in tags_lower:
+                genre_counts[genre] += 1
+                
+    # Convert to a sorted DataFrame for Plotly
+    df_genres = pd.DataFrame(list(genre_counts.items()), columns=['Genre', 'Count'])
+    df_genres['Genre'] = df_genres['Genre'].str.title() # Capitalize names (e.g., 'Action')
+    df_genres = df_genres[df_genres['Count'] > 0].sort_values(by='Count', ascending=True)
+    
+    # Create a clean horizontal bar chart
+    fig2 = px.bar(df_genres, y='Genre', x='Count', orientation='h', 
+                  title='Most Popular Genres in Database', 
+                  color='Count', color_continuous_scale='Blues') # Used Blues to contrast with the red theme
+                  
     fig2.update_layout(paper_bgcolor='rgba(0,0,0,0)', plot_bgcolor='rgba(0,0,0,0)', font=dict(color='white'))
     graph2 = pio.to_html(fig2, full_html=False)
 
-    # --- 4. Chart 3: Metadata Complexity (Histogram) ---
-    # Calculates how many descriptive words each item has
+   # Graph 3: NEW AND IMPROVED - Metadata Richness (Box Plot)
+    # Calculates the number of tags per item
     df_reco['tag_length'] = df_reco['tags'].apply(lambda x: len(str(x).split()))
-    fig3 = px.histogram(df_reco, x='tag_length', color='category', title='Metadata Richness (Tags per Item)', nbins=30, opacity=0.7, color_discrete_sequence=['#E50914', '#888888', '#444444'])
-    fig3.update_layout(paper_bgcolor='rgba(0,0,0,0)', plot_bgcolor='rgba(0,0,0,0)', font=dict(color='white'), barmode='overlay')
+    
+    # Switched from a messy overlapping histogram to a clean Box Plot
+    fig3 = px.box(df_reco, x='category', y='tag_length', color='category', 
+                  title='Metadata Richness Distribution by Domain',
+                  labels={'category': 'Domain', 'tag_length': 'Number of Tags per Item'},
+                  color_discrete_sequence=['#E50914', '#555555', '#222222'])
+                  
+    # showlegend=False because the x-axis already labels the categories
+    fig3.update_layout(paper_bgcolor='rgba(0,0,0,0)', plot_bgcolor='rgba(0,0,0,0)', 
+                       font=dict(color='white'), showlegend=False)
     graph3 = pio.to_html(fig3, full_html=False)
 
-    # --- 5. Chart 4: Personal User Watchlist Breakdown ---
+    # --- USER SPECIFIC & DB METRICS ---
     conn = sqlite3.connect('watchlist.db')
     c = conn.cursor()
-    c.execute("SELECT category, COUNT(*) FROM watchlist WHERE user_id = ? GROUP BY category", (current_user.id,))
+    
+    # Graph 4: User Watchlist Tastes
+    c.execute("SELECT item_type, COUNT(*) FROM watchlist WHERE user_id = ? GROUP BY item_type", (current_user.id,))
     watchlist_data = c.fetchall()
-    conn.close()
 
     if watchlist_data:
         df_watch = pd.DataFrame(watchlist_data, columns=['Category', 'Count'])
@@ -320,9 +359,24 @@ def stats():
     else:
         graph4 = "<div style='padding: 60px 20px; text-align: center; color: #888; border: 1px dashed #444; border-radius: 8px;'>Add items to your Watchlist to unlock your personal taste analytics!</div>"
 
-    return render_template('stats.html', metrics=metrics, graph1=graph1, graph2=graph2, graph3=graph3, graph4=graph4)
+    # Graph 5: NEW STAT - Average Community Rating by Category
+    c.execute("SELECT item_type, AVG(rating) FROM reviews GROUP BY item_type")
+    rating_data = c.fetchall()
+    conn.close()
 
-import re
+    if rating_data:
+        df_rating = pd.DataFrame(rating_data, columns=['Category', 'Average Rating'])
+        df_rating['Average Rating'] = df_rating['Average Rating'].round(1) # Round to 1 decimal point
+        fig5 = px.bar(df_rating, x='Category', y='Average Rating', title="Community Average Ratings", color='Category', color_discrete_sequence=['#E50914', '#888888', '#444444'])
+        fig5.update_yaxes(range=[0, 5.5]) # Lock y-axis to account for 5 stars
+        fig5.update_layout(paper_bgcolor='rgba(0,0,0,0)', plot_bgcolor='rgba(0,0,0,0)', font=dict(color='white'))
+        graph5 = pio.to_html(fig5, full_html=False)
+    else:
+        graph5 = "<div style='padding: 60px 20px; text-align: center; color: #888; border: 1px dashed #444; border-radius: 8px;'>No community ratings yet. Start reviewing to unlock this graph!</div>"
+
+    # Notice we pass graph5 into the template here!
+    return render_template('stats.html', metrics=metrics, graph1=graph1, graph2=graph2, graph3=graph3, graph4=graph4, graph5=graph5)
+
 @app.route('/chat', methods=['POST'])
 def chat():
     user_msg = request.json.get('message', '').lower()
@@ -356,7 +410,6 @@ def submit_review(category, item_id):
         flash('Please select a star rating!', 'danger')
         return redirect(request.referrer)
 
-    # --- THE FIX: Safely grab the user ID as an integer ---
     try:
         user_id = int(current_user.get_id())
     except TypeError:
@@ -366,18 +419,15 @@ def submit_review(category, item_id):
     conn = sqlite3.connect('watchlist.db')
     c = conn.cursor()
 
-    # Check if this user already reviewed this item
     c.execute("SELECT id FROM reviews WHERE user_id = ? AND item_id = ? AND item_type = ?", 
               (user_id, item_id, category))
     existing = c.fetchone()
 
     if existing:
-        # Update existing review
         c.execute("UPDATE reviews SET rating = ?, review_text = ?, timestamp = CURRENT_TIMESTAMP WHERE id = ?",
                   (int(rating), review_text, existing[0]))
         flash('Your review has been updated!', 'success')
     else:
-        # Create new review
         c.execute("INSERT INTO reviews (user_id, item_id, item_type, rating, review_text) VALUES (?, ?, ?, ?, ?)",
                   (user_id, item_id, category, int(rating), review_text))
         flash('Thank you for your review!', 'success')
@@ -399,8 +449,6 @@ def delete_review(review_id):
     conn = sqlite3.connect('watchlist.db')
     c = conn.cursor()
 
-    # SECURITY CHECK: It only deletes if both the review_id AND the user_id match.
-    # This prevents users from deleting other people's reviews!
     c.execute("DELETE FROM reviews WHERE id = ? AND user_id = ?", (review_id, user_id))
     conn.commit()
     
@@ -411,6 +459,47 @@ def delete_review(review_id):
         
     conn.close()
     return redirect(request.referrer)
+
+@app.route('/autocomplete')
+def autocomplete():
+    query = request.args.get('q', '').lower()
+    if not query or len(query) < 2: 
+        return jsonify([])
+
+    matches = df_reco[df_reco['title'].str.contains(query, case=False, na=False)].head(6)
+    
+    results = []
+    for _, row in matches.iterrows():
+        results.append({
+            'title': row['title'],
+            'category': row['category'],
+            'id': row['id']
+        })
+        
+    return jsonify(results)
+
+@app.route('/remove_from_watchlist/<int:watchlist_id>', methods=['POST'])
+@login_required
+def remove_from_watchlist(watchlist_id):
+    try:
+        user_id = int(current_user.get_id())
+    except TypeError:
+        flash('Session error. Please log in again.', 'danger')
+        return redirect(url_for('login'))
+
+    conn = sqlite3.connect('watchlist.db')
+    c = conn.cursor()
+
+    c.execute("DELETE FROM watchlist WHERE id = ? AND user_id = ?", (watchlist_id, user_id))
+    conn.commit()
+    
+    if c.rowcount > 0:
+        flash('Item removed from your watchlist.', 'success')
+    else:
+        flash('Error removing item.', 'danger')
+        
+    conn.close()
+    return redirect(url_for('dashboard'))
 
 if __name__ == "__main__":
     app.run(debug=True)
